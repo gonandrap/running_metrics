@@ -205,3 +205,10 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Running Metrics Data
+data/
+*.db
+*.sqlite
+activities/
+reports/
