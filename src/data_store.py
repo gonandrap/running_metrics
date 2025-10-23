@@ -84,9 +84,10 @@ class ActivityStore:
             cursor = conn.cursor()
 
             details = activity_data.get('details', {})
+            summary = details.get('summaryDTO', {})
             activity_id = details.get('activityId') or activity_data.get('activity_id')
 
-            # Extract key metrics
+            # Extract key metrics from summaryDTO
             cursor.execute("""
                 INSERT OR REPLACE INTO activities (
                     activity_id, date, distance, duration, avg_hr, max_hr,
@@ -95,26 +96,31 @@ class ActivityStore:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 activity_id,
-                details.get('startTimeLocal', details.get('beginTimestamp')),
-                details.get('distance', 0) / 1000,  # Convert to km
-                details.get('duration', details.get('movingDuration', 0)),
-                details.get('averageHR'),
-                details.get('maxHR'),
-                details.get('averageSpeed'),  # m/s
-                details.get('elevationGain'),
-                details.get('elevationLoss'),
-                details.get('calories'),
-                details.get('averageRunningCadenceInStepsPerMinute'),
-                details.get('startLatitude'),
-                details.get('startLongitude'),
+                summary.get('startTimeLocal', summary.get('startTimeGMT')),
+                summary.get('distance', 0) / 1000,  # Convert to km
+                summary.get('duration', summary.get('movingDuration', 0)),
+                summary.get('averageHR'),
+                summary.get('maxHR'),
+                summary.get('averageSpeed'),  # m/s
+                summary.get('elevationGain'),
+                summary.get('elevationLoss'),
+                summary.get('calories'),
+                summary.get('averageRunningCadenceInStepsPerMinute'),
+                summary.get('startLatitude'),
+                summary.get('startLongitude'),
                 details.get('activityName'),
                 json.dumps(activity_data)
             ))
 
-            # Save splits if available
-            splits = activity_data.get('splits', [])
-            if splits:
-                for i, split in enumerate(splits):
+            # Save splits if available (laps from Garmin API)
+            splits_data = activity_data.get('splits', {})
+            if isinstance(splits_data, dict):
+                laps = splits_data.get('lapDTOs', [])
+            else:
+                laps = []
+
+            if laps:
+                for i, lap in enumerate(laps):
                     cursor.execute("""
                         INSERT OR REPLACE INTO splits (
                             activity_id, split_number, distance, duration,
@@ -123,11 +129,11 @@ class ActivityStore:
                     """, (
                         activity_id,
                         i + 1,
-                        split.get('distance', 0) / 1000,
-                        split.get('duration', 0),
-                        split.get('averageHR'),
-                        split.get('averageSpeed'),
-                        split.get('elevationGain')
+                        lap.get('distance', 0) / 1000,
+                        lap.get('duration', 0),
+                        lap.get('averageHR'),
+                        lap.get('averageSpeed'),
+                        lap.get('elevationGain')
                     ))
 
             conn.commit()
@@ -148,6 +154,11 @@ class ActivityStore:
         conn = sqlite3.connect(self.db_path)
         df = pd.read_sql_query("SELECT * FROM activities ORDER BY date DESC", conn)
         conn.close()
+
+        # Convert date strings to datetime objects
+        if not df.empty and 'date' in df.columns:
+            df['date'] = pd.to_datetime(df['date'])
+
         return df
 
     def get_activity(self, activity_id: int) -> Optional[Dict]:
@@ -189,6 +200,11 @@ class ActivityStore:
         """
         df = pd.read_sql_query(query, conn, params=(start_date, end_date))
         conn.close()
+
+        # Convert date strings to datetime objects
+        if not df.empty and 'date' in df.columns:
+            df['date'] = pd.to_datetime(df['date'])
+
         return df
 
     def get_activities_summary(self) -> Dict:

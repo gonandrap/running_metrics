@@ -163,8 +163,9 @@ class RunSimilarityAnalyzer:
                 elevation_tolerance=elevation_tolerance
             )
 
-            # Filter by route radius
-            similar = similar[similar['route_distance'] <= route_radius]
+            # Filter by route radius (only if we have similar runs)
+            if not similar.empty and 'route_distance' in similar.columns:
+                similar = similar[similar['route_distance'] <= route_radius]
 
             if len(similar) > 0:
                 group_name = f"group_{group_id}"
